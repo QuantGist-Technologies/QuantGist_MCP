@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.5.0 - 2026-07-06
+
+- Added 7 **account tools** — the server can now manage an account end-to-end, not just
+  read data. Server now exposes **22 tools**.
+  - Read: `get_subscription`, `list_webhooks`.
+  - Mutating (gated behind an explicit `confirm: true` parameter — without it the tool
+    makes **no API call** and returns a preview for user approval): `create_webhook`,
+    `delete_webhook`, `test_webhook`, `create_api_key`, `create_checkout_session`.
+- **Billing mandate:** `create_checkout_session` never charges anything — it returns a
+  Stripe-hosted checkout URL that a human must open and complete. No card data passes
+  through the tool or QuantGist's API.
+- Tool annotations now differentiate read-only vs mutating vs destructive tools
+  (`readOnlyHint`, `destructiveHint`, `idempotentHint`).
+- 403 errors now include an actionable `hint` (upgrade path for plan gates, scoped-key
+  guidance for scope failures).
+- Once-only secrets (API keys, webhook signing secrets) are returned with an explicit
+  store-securely warning.
+
 ## 0.4.0 - 2026-06-29
 
 - Added 5 read-only **discovery / help tools** (no API key required) so agents can evaluate

@@ -301,3 +301,110 @@ def format_calendar(events: list[dict], date_str: str) -> str:
         lines.append("")
 
     return "\n".join(lines).rstrip()
+
+
+# ------------------------------------------------------------------ #
+# Account formatters (webhooks, API keys, billing)                     #
+# ------------------------------------------------------------------ #
+
+_SECRET_WARNING = (
+    "⚠️  **Shown once only.** Store this in an environment variable or secrets "
+    "manager now — it cannot be retrieved again. Do not write it into files "
+    "under version control."
+)
+
+
+def format_webhook(endpoint: dict) -> str:
+    """Return a one-liner for a webhook endpoint."""
+    active = "active" if endpoint.get("is_active", True) else "disabled"
+    events = ", ".join(endpoint.get("events") or ["*"])
+    return (
+        f"`{endpoint.get('id', '?')}` — {endpoint.get('url', '?')} "
+        f"[{active}] events: {events}"
+    )
+
+
+def format_webhook_created(endpoint: dict) -> str:
+    """Return the creation confirmation, including the once-only signing secret."""
+    lines = [
+        "**Webhook endpoint created**",
+        "",
+        f"- ID: `{endpoint.get('id', '?')}`",
+        f"- URL: {endpoint.get('url', '?')}",
+        f"- Events: {', '.join(endpoint.get('events') or ['*'])}",
+    ]
+    if endpoint.get("impact_filter"):
+        lines.append(f"- Impact filter: {', '.join(endpoint['impact_filter'])}")
+    secret = endpoint.get("secret")
+    if secret:
+        lines += [
+            f"- Signing secret: `{secret}`",
+            "",
+            _SECRET_WARNING,
+            "",
+            "Verify each delivery's `X-QuantGist-Signature: sha256=<hmac>` header "
+            "using HMAC-SHA256 over the raw request body with this secret "
+            "(constant-time compare).",
+        ]
+    return "\n".join(lines)
+
+
+def format_webhook_list(endpoints: list[dict]) -> str:
+    """Return a numbered list of webhook endpoints."""
+    if not endpoints:
+        return (
+            "**Webhook Endpoints**\n\nNo webhook endpoints registered. "
+            "Use `create_webhook` to add one (Pro plan required)."
+        )
+    plural = "s" if len(endpoints) != 1 else ""
+    lines = [f"**Webhook Endpoints** ({len(endpoints)} endpoint{plural})\n"]
+    for i, ep in enumerate(endpoints, 1):
+        lines.append(f"{i}. {format_webhook(ep)}")
+    return "\n".join(lines)
+
+
+def format_api_key_created(key: dict) -> str:
+    """Return the creation confirmation, including the once-only full key."""
+    lines = [
+        "**API key created**",
+        "",
+        f"- Name: {key.get('name', '?')}",
+        f"- Environment: {key.get('environment', '?')}",
+        f"- Scopes: {', '.join(key.get('scopes') or ['*'])}",
+        f"- Key: `{key.get('key', '?')}`",
+        "",
+        _SECRET_WARNING,
+    ]
+    return "\n".join(lines)
+
+
+def format_checkout_session(result: dict, plan: str) -> str:
+    """Return the checkout handoff message. Payment is completed by a human."""
+    url = result.get("checkout_url") or result.get("url", "?")
+    return (
+        f"**Stripe Checkout session created — plan: {plan}**\n\n"
+        f"Open this link in a browser to review and complete payment:\n\n"
+        f"{url}\n\n"
+        "**No payment has been made.** This tool never charges anything — a "
+        "human must open the Stripe-hosted checkout page and enter payment "
+        "details there. Present this URL to the user and stop; the plan "
+        "upgrades automatically once payment completes."
+    )
+
+
+def format_subscription(sub: dict) -> str:
+    """Return a readable summary of the current subscription."""
+    lines = [
+        "**Current Subscription**",
+        "",
+        f"- Plan: {sub.get('plan', '?')}",
+        f"- Status: {sub.get('status', '?')}",
+    ]
+    if sub.get("current_period_end"):
+        lines.append(f"- Current period ends: {sub['current_period_end']}")
+    if sub.get("cancel_at_period_end"):
+        lines.append("- ⚠️ Set to cancel at period end")
+    lines.append(
+        f"- Billing account on file: {'yes' if sub.get('has_billing_account') else 'no'}"
+    )
+    return "\n".join(lines)

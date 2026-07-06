@@ -25,7 +25,7 @@ production; both are enabled today.
 
 ---
 
-## MCP tools (15)
+## MCP tools (22)
 
 Macro events:
 
@@ -61,6 +61,19 @@ Discovery / help (read-only, **no API key** — static/computed data in `discove
 | `recommend_endpoint` | keyword match over `discovery.ENDPOINT_CATALOG` |
 | `get_status` | keyless `GET /changelog` reachability + status page URL |
 | `estimate_usage_cost` | computed from `discovery._DAILY_CAP` / `_MONTHLY_CAP` |
+
+Account (webhooks, API keys, billing — mutating tools gated behind `confirm: true`;
+without it they make **no API call** and return an approval preview):
+
+| Tool | Maps to | Notes |
+|------|---------|-------|
+| `get_subscription` | `GET /billing/subscription` | read-only |
+| `list_webhooks` | `GET /webhooks` | read-only, Pro-gated server-side |
+| `create_webhook` | `POST /webhooks` | confirm-gated; secret shown once |
+| `delete_webhook` | `DELETE /webhooks/{id}` | confirm-gated, destructive |
+| `test_webhook` | `POST /webhooks/{id}/test` | signed synthetic delivery |
+| `create_api_key` | `POST /auth/keys` | confirm-gated; key shown once |
+| `create_checkout_session` | `POST /billing/checkout` | confirm-gated; **never charges** — returns a Stripe URL a human must open and complete |
 
 ---
 

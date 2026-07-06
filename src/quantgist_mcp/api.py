@@ -88,6 +88,20 @@ class QuantGistAPI:
         # Remove None values so they don't appear as the string "None"
         clean_params = {k: v for k, v in (params or {}).items() if v is not None}
         resp = await client.get(path, params=clean_params)
+        return self._parse_response(resp)
+
+    async def _post(self, path: str, json: dict[str, Any] | None = None) -> Any:
+        client = self._ensure_client()
+        resp = await client.post(path, json=json or {})
+        return self._parse_response(resp)
+
+    async def _delete(self, path: str) -> Any:
+        client = self._ensure_client()
+        resp = await client.delete(path)
+        return self._parse_response(resp)
+
+    @staticmethod
+    def _parse_response(resp: httpx.Response) -> Any:
         if resp.status_code >= 400:
             try:
                 body = resp.json()
@@ -95,6 +109,8 @@ class QuantGistAPI:
             except Exception:
                 detail = resp.text
             raise QuantGistAPIError(resp.status_code, detail)
+        if resp.status_code == 204 or not resp.content:
+            return {}
         return resp.json()
 
     # ------------------------------------------------------------------ #
@@ -257,6 +273,82 @@ class QuantGistAPI:
             The overview dict (unwrapped from a ``{"data": ...}`` envelope if present).
         """
         data = await self._get("/markets/overview")
+        if isinstance(data, dict) and "data" in data and isinstance(data["data"], dict):
+            return data["data"]
+        return data
+
+    # ------------------------------------------------------------------ #
+    # Account: webhooks, API keys, billing (write access)                  #
+    # ------------------------------------------------------------------ #
+
+    async def create_webhook(
+        self,
+        url: str,
+        events: list[str] | None = None,
+        impact_filter: list[str] | None = None,
+        filters: dict[str, Any] | None = None,
+    ) -> dict:
+        """Register a webhook endpoint. Pro plan required (enforced server-side).
+
+        The signing secret is returned once in the response and never again.
+        """
+        body: dict[str, Any] = {"url": url}
+        if events is not None:
+            body["events"] = events
+        if impact_filter is not None:
+            body["impact_filter"] = impact_filter
+        if filters is not None:
+            body["filters"] = filters
+        return await self._post("/webhooks", body)
+
+    async def list_webhooks(self) -> list[dict]:
+        """Return the user's registered webhook endpoints."""
+        data = await self._get("/webhooks", {"per_page": 100})
+        if isinstance(data, list):
+            return data
+        return data.get("data", [])
+
+    async def delete_webhook(self, webhook_id: str) -> None:
+        """Permanently delete a webhook endpoint and its delivery history."""
+        await self._delete(f"/webhooks/{webhook_id}")
+
+    async def test_webhook(self, webhook_id: str) -> dict:
+        """Fire a signed synthetic test event at a webhook endpoint."""
+        return await self._post(f"/webhooks/{webhook_id}/test")
+
+    async def create_api_key(
+        self,
+        name: str = "Default",
+        environment: str = "live",
+        scopes: list[str] | None = None,
+    ) -> dict:
+        """Create a new API key. The full key is returned once and never again."""
+        body: dict[str, Any] = {"name": name, "environment": environment}
+        if scopes is not None:
+            body["scopes"] = scopes
+        return await self._post("/auth/keys", body)
+
+    async def create_checkout_session(self, plan: str) -> dict:
+        """Create a Stripe Checkout session for a plan upgrade.
+
+        Returns a ``checkout_url`` that a human must open in a browser to
+        complete payment — this call never charges anything by itself.
+        """
+        return await self._post(
+            "/billing/checkout",
+            {
+                "plan": plan,
+                "success_url": (
+                    "https://quantgist.com/dashboard"
+                    "?upgrade=success&session_id={CHECKOUT_SESSION_ID}"
+                ),
+                "cancel_url": "https://quantgist.com/pricing",
+            },
+        )
+
+    async def get_subscription(self) -> dict:
+        """Return the current subscription (plan, status, billing period)."""
+        data = await self._get("/billing/subscription")
         if isinstance(data, dict) and "data" in data and isinstance(data["data"], dict):
             return data["data"]
         return data

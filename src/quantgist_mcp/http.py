@@ -1,6 +1,6 @@
 """Streamable-HTTP transport for the QuantGist MCP server.
 
-Runs the same `Server` (and its 10 tools) as the stdio transport, but over HTTP so
+Runs the same `Server` (and all its tools) as the stdio transport, but over HTTP so
 it can be hosted as a long-running network service (Docker, Coolify, etc.).
 
 Endpoints:

@@ -1,8 +1,14 @@
 # AGENTS.md — quantgist-mcp
 
-QuantGist MCP server: 10 read-only tools (macro events, earnings, markets) over **two transports**
-from one codebase — stdio (`quantgist-mcp`) and streamable-HTTP (`quantgist-mcp-http`). Thin client
-over `https://api.quantgist.com/v1`. Python 3.10+, low-level `mcp` SDK.
+QuantGist MCP server: 22 tools — 15 read-only (macro events, earnings, markets, discovery) plus 7
+account tools (webhooks, API keys, billing) — over **two transports** from one codebase: stdio
+(`quantgist-mcp`) and streamable-HTTP (`quantgist-mcp-http`). Thin client over
+`https://api.quantgist.com/v1`. Python 3.10+, low-level `mcp` SDK.
+
+**Consent model:** mutating tools (`create_webhook`, `delete_webhook`, `create_api_key`,
+`create_checkout_session`) require `confirm: true`; without it they make **no API call** and return
+an approval preview. `create_checkout_session` never charges — it returns a Stripe-hosted checkout
+URL a human must open and complete. Once-only secrets ship with a store-securely warning.
 
 **`CLAUDE.md` is the full source of truth** (architecture, tool list, release & deploy, rules). Read it
 before non-trivial work. This file is the short version for any agent.

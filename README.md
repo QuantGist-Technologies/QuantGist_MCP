@@ -8,7 +8,7 @@ Exposes [QuantGist](https://quantgist.com) macro-economic event data as **Model 
 
 ## What it does
 
-The server registers fifteen tools that any MCP-compatible client (Claude Desktop, Claude Code, custom agents) can call:
+The server registers 22 tools that any MCP-compatible client (Claude Desktop, Claude Code, custom agents) can call:
 
 **Macro economic events**
 
@@ -44,6 +44,33 @@ The server registers fifteen tools that any MCP-compatible client (Claude Deskto
 | `recommend_endpoint` | Map a natural-language use case to the best REST endpoint + MCP tool |
 | `get_status` | Check API reachability and link the public status page |
 | `estimate_usage_cost` | Estimate which plan fits a request volume + overage / Bot Usage Add-On notes |
+
+**Account** (webhooks, API keys, billing)
+
+| Tool | Description |
+|------|-------------|
+| `get_subscription` | Current plan, status, and billing period (read-only) |
+| `list_webhooks` | Registered webhook endpoints (read-only; Pro plan) |
+| `create_webhook` | Register an HTTPS webhook endpoint — confirm-gated; signing secret shown once |
+| `delete_webhook` | Permanently delete a webhook endpoint — confirm-gated, destructive |
+| `test_webhook` | Send a signed synthetic test delivery to verify your consumer |
+| `create_api_key` | Create a (optionally scoped) API key — confirm-gated; key shown once |
+| `create_checkout_session` | Create a Stripe Checkout session for a plan upgrade — confirm-gated; **never charges** |
+
+### Write tools & consent model
+
+Mutating tools follow an explicit human-in-the-loop pattern:
+
+- **`confirm: true` required.** Called without it, a mutating tool makes **no API call** and
+  returns a preview of exactly what would happen, so the agent can get the user's approval first.
+- **Billing mandate.** `create_checkout_session` never charges anything — it returns a
+  Stripe-hosted checkout URL that a human must open in a browser and complete. No card data ever
+  passes through the tool or QuantGist's API. The plan upgrades automatically after payment.
+- **Once-only secrets.** New API keys and webhook signing secrets are returned exactly once, with
+  a warning to store them in an env var or secrets manager — never in committed files.
+- **Server-side enforcement stands.** Plan gates (webhooks require Pro) and key scopes are
+  enforced by the QuantGist API itself; the tools surface actionable hints on 403s rather than
+  bypassing anything.
 
 ## Requirements
 
@@ -260,6 +287,62 @@ Returns the index-level summary of the current earnings season (total reports, o
 
 Returns end-of-day quotes for major market indices and instruments (S&P 500, Nasdaq, Dow Jones, gold, oil, etc.). No parameters.
 
+### `get_subscription`
+
+Returns the authenticated account's plan, status, and billing period. No parameters. Read-only.
+
+### `list_webhooks`
+
+Lists the account's registered webhook endpoints. No parameters. Read-only; webhooks require the Pro plan.
+
+### `create_webhook`
+
+Registers an HTTPS webhook endpoint (Pro plan). Confirm-gated: without `confirm: true` it returns a preview and makes no API call. The signing secret is returned once only.
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `url` | string (required) | — | HTTPS URL that will receive event POSTs |
+| `events` | string[] | `["*"]` | Event types: `economic_release`, `earnings`, `earnings.scheduled`, `earnings.confirmed`, `earnings.reported`, `earnings.surprise`, `news.radar.breaking`, or `*` |
+| `impact_filter` | string[] | — | Only deliver events with these impact levels, e.g. `["high"]` |
+| `confirm` | boolean | `false` | Must be `true` to actually create |
+
+### `delete_webhook`
+
+Permanently deletes a webhook endpoint and its delivery history. Confirm-gated and destructive.
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `webhook_id` | string (required) | — | Endpoint ID from `list_webhooks` |
+| `confirm` | boolean | `false` | Must be `true` to actually delete |
+
+### `test_webhook`
+
+Sends a signed synthetic test event to a webhook endpoint so you can verify reachability and `X-QuantGist-Signature` verification.
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `webhook_id` | string (required) | — | Endpoint ID from `list_webhooks` |
+
+### `create_api_key`
+
+Creates a new API key, optionally scoped. Confirm-gated. The full key is returned once only — store it securely.
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `name` | string | `"Agent key"` | Human-readable label |
+| `environment` | `live` \| `test` | `live` | Production data vs sandbox |
+| `scopes` | string[] | `["*"]` | Prefer least privilege: `events:read`, `calendar:read`, `webhooks:manage`, `usage:read`, `watchlists:manage` |
+| `confirm` | boolean | `false` | Must be `true` to actually create |
+
+### `create_checkout_session`
+
+Creates a Stripe Checkout session for a plan upgrade. **Never charges** — returns a Stripe-hosted checkout URL a human must open and complete. Confirm-gated.
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `plan` | `starter` \| `pro` \| `team` (required) | — | Target plan |
+| `confirm` | boolean | `false` | Must be `true`, and only after the user explicitly approved the upgrade |
+
 ## Example prompts
 
 These prompts work out of the box once the server is connected:
@@ -273,6 +356,10 @@ These prompts work out of the box once the server is connected:
 - "Show me AAPL's earnings beat rate"
 - "What were the biggest EPS surprises this season?"
 - "Give me a quick market overview"
+- "What plan am I on?"
+- "Set up a webhook to https://my-bot.example.com/hooks for high-impact USD events"
+- "Create a read-only test API key for my backtester"
+- "I want to upgrade to Pro" *(the agent hands you a Stripe checkout link — payment always stays with you)*
 
 ## Environment variables
 

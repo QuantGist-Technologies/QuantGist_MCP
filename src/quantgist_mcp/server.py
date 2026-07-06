@@ -14,11 +14,16 @@ from mcp.server.stdio import stdio_server
 from quantgist_mcp import discovery
 from quantgist_mcp.api import BASE_URL, QuantGistAPI, QuantGistAPIError
 from quantgist_mcp.formatters import (
+    format_api_key_created,
     format_calendar,
+    format_checkout_session,
     format_earnings_list,
     format_event_detail,
     format_event_list,
     format_markets_overview,
+    format_subscription,
+    format_webhook_created,
+    format_webhook_list,
 )
 
 # ---------------------------------------------------------------------------
@@ -305,12 +310,202 @@ TOOLS: list[types.Tool] = [
             "required": ["requests_per_day"],
         },
     ),
+    # ---- Account tools (webhooks, API keys, billing) ----
+    # Mutating tools require confirm=true. Without it they make NO API call and
+    # return a preview describing exactly what would happen — the agent must get
+    # explicit user approval before re-running with confirm=true.
+    types.Tool(
+        name="get_subscription",
+        description=(
+            "Get the authenticated account's current QuantGist subscription: plan, "
+            "status, and billing period. Use before attempting webhook creation "
+            "(Pro required) or suggesting an upgrade."
+        ),
+        inputSchema={"type": "object", "properties": {}, "required": []},
+    ),
+    types.Tool(
+        name="list_webhooks",
+        description=(
+            "List the account's registered webhook endpoints (URL, subscribed "
+            "event types, active state). Requires the Pro plan or higher."
+        ),
+        inputSchema={"type": "object", "properties": {}, "required": []},
+    ),
+    types.Tool(
+        name="create_webhook",
+        description=(
+            "Register an HTTPS webhook endpoint to receive QuantGist event "
+            "deliveries (HMAC-signed). Requires the Pro plan or higher. "
+            "MUTATING: call with confirm=false (or omitted) first to preview, "
+            "then re-run with confirm=true after the user approves. The signing "
+            "secret is returned once only."
+        ),
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "url": {
+                    "type": "string",
+                    "description": "HTTPS URL that will receive event POST requests.",
+                },
+                "events": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "default": ["*"],
+                    "description": (
+                        "Event types to subscribe to. '*' = all. Supported: "
+                        "'economic_release', 'earnings', 'earnings.scheduled', "
+                        "'earnings.confirmed', 'earnings.reported', "
+                        "'earnings.surprise', 'news.radar.breaking'."
+                    ),
+                },
+                "impact_filter": {
+                    "type": "array",
+                    "items": {"type": "string", "enum": ["high", "medium", "low"]},
+                    "description": (
+                        "Optional impact-level filter; only events with these "
+                        "impact levels are delivered. Example: [\"high\"]."
+                    ),
+                },
+                "confirm": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": (
+                        "Must be true to actually create the webhook. False "
+                        "returns a preview without calling the API."
+                    ),
+                },
+            },
+            "required": ["url"],
+        },
+    ),
+    types.Tool(
+        name="delete_webhook",
+        description=(
+            "Permanently delete a webhook endpoint and its delivery history. "
+            "MUTATING and DESTRUCTIVE: requires confirm=true; without it, "
+            "returns a preview and makes no API call."
+        ),
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "webhook_id": {
+                    "type": "string",
+                    "description": "Webhook endpoint ID (from list_webhooks).",
+                },
+                "confirm": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "Must be true to actually delete.",
+                },
+            },
+            "required": ["webhook_id"],
+        },
+    ),
+    types.Tool(
+        name="test_webhook",
+        description=(
+            "Send a signed synthetic test event to a webhook endpoint to verify "
+            "the consumer is reachable and signature verification works. Safe to "
+            "run — delivers only a test payload."
+        ),
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "webhook_id": {
+                    "type": "string",
+                    "description": "Webhook endpoint ID (from list_webhooks).",
+                },
+            },
+            "required": ["webhook_id"],
+        },
+    ),
+    types.Tool(
+        name="create_api_key",
+        description=(
+            "Create a new QuantGist API key, optionally scoped to specific "
+            "capabilities. MUTATING: requires confirm=true; without it, returns "
+            "a preview and makes no API call. The full key is returned once only "
+            "— store it in an env var or secrets manager, never in committed files."
+        ),
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "default": "Agent key",
+                    "description": "Human-readable label (e.g. 'Trading bot', 'CI').",
+                },
+                "environment": {
+                    "type": "string",
+                    "enum": ["live", "test"],
+                    "default": "live",
+                    "description": "'live' for production data, 'test' for sandbox.",
+                },
+                "scopes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "enum": [
+                            "*",
+                            "events:read",
+                            "calendar:read",
+                            "webhooks:manage",
+                            "usage:read",
+                            "watchlists:manage",
+                        ],
+                    },
+                    "default": ["*"],
+                    "description": (
+                        "Allowed scopes. Prefer least privilege (e.g. "
+                        "['events:read'] for a read-only bot) over ['*']."
+                    ),
+                },
+                "confirm": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "Must be true to actually create the key.",
+                },
+            },
+            "required": [],
+        },
+    ),
+    types.Tool(
+        name="create_checkout_session",
+        description=(
+            "Create a Stripe Checkout session to upgrade the account's plan "
+            "(starter | pro | team). THIS TOOL NEVER CHARGES ANYTHING — it "
+            "returns a Stripe-hosted checkout URL that a human must open in a "
+            "browser and complete; no card data ever passes through this tool or "
+            "QuantGist's API. MUTATING: requires confirm=true; without it, "
+            "returns a preview. After getting the URL, present it to the user "
+            "and stop."
+        ),
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "plan": {
+                    "type": "string",
+                    "enum": ["starter", "pro", "team"],
+                    "description": "Target plan to upgrade to.",
+                },
+                "confirm": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": (
+                        "Must be true to actually create the checkout session. "
+                        "Only set after the user explicitly approved the upgrade."
+                    ),
+                },
+            },
+            "required": ["plan"],
+        },
+    ),
 ]
 
-# Human-readable titles + behavioural annotations. Every tool is read-only (it only
-# fetches data), non-destructive, idempotent (no side effects), and open-world (it
-# queries live external data). Surfacing these hints is MCP best practice and lets
-# clients/registries reason about safety.
+# Human-readable titles + behavioural annotations. Most tools are read-only (they
+# only fetch data); the account tools below mutate state and are annotated
+# accordingly, plus gated behind an explicit confirm=true parameter. Surfacing
+# these hints is MCP best practice and lets clients/registries reason about safety.
 _TOOL_TITLES: dict[str, str] = {
     "get_upcoming_events": "Upcoming Economic Events",
     "get_events_range": "Economic Events by Date Range",
@@ -327,7 +522,24 @@ _TOOL_TITLES: dict[str, str] = {
     "recommend_endpoint": "Recommend an Endpoint/Tool",
     "get_status": "API Status",
     "estimate_usage_cost": "Estimate Usage & Plan Fit",
+    "get_subscription": "Current Subscription",
+    "list_webhooks": "List Webhook Endpoints",
+    "create_webhook": "Create Webhook Endpoint",
+    "delete_webhook": "Delete Webhook Endpoint",
+    "test_webhook": "Test Webhook Delivery",
+    "create_api_key": "Create API Key",
+    "create_checkout_session": "Create Checkout Session (human completes payment)",
 }
+
+# Mutating account tools: not read-only, gated behind confirm=true.
+_WRITE_TOOLS = {
+    "create_webhook",
+    "delete_webhook",
+    "test_webhook",
+    "create_api_key",
+    "create_checkout_session",
+}
+_DESTRUCTIVE_TOOLS = {"delete_webhook"}
 
 # Output schemas. Each tool also returns machine-readable `structuredContent` matching
 # these. Item shapes are left as open objects (records carry many optional, often-null
@@ -378,16 +590,24 @@ _OUTPUT_SCHEMAS: dict[str, dict] = {
         },
         "additionalProperties": True,
     },
+    "get_subscription": _OPEN_OBJECT,
+    "list_webhooks": _list_out("webhooks"),
+    "create_webhook": _OPEN_OBJECT,
+    "delete_webhook": _OPEN_OBJECT,
+    "test_webhook": _OPEN_OBJECT,
+    "create_api_key": _OPEN_OBJECT,
+    "create_checkout_session": _OPEN_OBJECT,
 }
 
 for _tool in TOOLS:
     _tool.title = _TOOL_TITLES.get(_tool.name)
     _tool.outputSchema = _OUTPUT_SCHEMAS.get(_tool.name)
+    _is_write = _tool.name in _WRITE_TOOLS
     _tool.annotations = types.ToolAnnotations(
         title=_TOOL_TITLES.get(_tool.name),
-        readOnlyHint=True,
-        destructiveHint=False,
-        idempotentHint=True,
+        readOnlyHint=not _is_write,
+        destructiveHint=_tool.name in _DESTRUCTIVE_TOOLS,
+        idempotentHint=not _is_write,
         openWorldHint=True,
     )
 
@@ -438,7 +658,22 @@ async def call_tool(
         text, structured = await _dispatch(name, arguments)
         return [types.TextContent(type="text", text=text)], structured
     except QuantGistAPIError as exc:
-        return _error_result("api_error", exc.detail, status_code=exc.status_code)
+        extra: dict[str, Any] = {"status_code": exc.status_code}
+        if exc.status_code == 403:
+            detail_lower = str(exc.detail).lower()
+            if "plan" in detail_lower:
+                extra["hint"] = (
+                    "This feature requires a higher plan. Use get_pricing to "
+                    "compare plans and create_checkout_session to upgrade — a "
+                    "human completes payment via the returned Stripe URL."
+                )
+            elif "scope" in detail_lower:
+                extra["hint"] = (
+                    "Your API key lacks the required scope. Create a key with "
+                    "the right scopes via create_api_key or in the dashboard at "
+                    "https://quantgist.com/dashboard/keys."
+                )
+        return _error_result("api_error", exc.detail, **extra)
     except ValueError as exc:
         return _error_result("invalid_input", str(exc))
     except Exception as exc:  # noqa: BLE001
@@ -472,6 +707,14 @@ async def _dispatch(name: str, args: dict) -> tuple[str, dict[str, Any]]:
         "recommend_endpoint": _tool_recommend_endpoint,
         "get_status": _tool_get_status,
         "estimate_usage_cost": _tool_estimate_usage_cost,
+        # Account (webhooks, API keys, billing)
+        "get_subscription": _tool_get_subscription,
+        "list_webhooks": _tool_list_webhooks,
+        "create_webhook": _tool_create_webhook,
+        "delete_webhook": _tool_delete_webhook,
+        "test_webhook": _tool_test_webhook,
+        "create_api_key": _tool_create_api_key,
+        "create_checkout_session": _tool_create_checkout_session,
     }
     handler = handlers.get(name)
     if handler is None:
@@ -690,6 +933,139 @@ async def _tool_estimate_usage_cost(args: dict) -> tuple[str, dict[str, Any]]:
     requests_per_day = int(args.get("requests_per_day", 0))
     plan = args.get("plan")
     return discovery.estimate_usage_cost(requests_per_day, plan)
+
+
+# ---------------------------------------------------------------------------
+# Account tool implementations (webhooks, API keys, billing)
+# ---------------------------------------------------------------------------
+# Mutating tools are gated behind confirm=true: without it they make NO API
+# call and return a preview so the agent can obtain explicit user approval.
+
+
+def _confirm_preview(action: str) -> tuple[str, dict[str, Any]]:
+    text = (
+        f"**Confirmation required — no API call was made.**\n\n"
+        f"This will {action}.\n\n"
+        "Present this to the user, and re-run the tool with `confirm: true` "
+        "only after they explicitly approve."
+    )
+    return text, {"confirmed": False, "pending_action": action}
+
+
+async def _tool_get_subscription(args: dict) -> tuple[str, dict[str, Any]]:
+    async with QuantGistAPI() as api:
+        sub = await api.get_subscription()
+    return format_subscription(sub), sub
+
+
+async def _tool_list_webhooks(args: dict) -> tuple[str, dict[str, Any]]:
+    async with QuantGistAPI() as api:
+        endpoints = await api.list_webhooks()
+    return format_webhook_list(endpoints), {
+        "webhooks": endpoints,
+        "count": len(endpoints),
+    }
+
+
+async def _tool_create_webhook(args: dict) -> tuple[str, dict[str, Any]]:
+    url = str(args.get("url", "")).strip()
+    if not url:
+        raise ValueError("url is required")
+    if not url.startswith("https://"):
+        raise ValueError("Webhook URLs must use HTTPS")
+    events = args.get("events") or ["*"]
+    impact_filter = args.get("impact_filter")
+
+    if not args.get("confirm"):
+        detail = f"register a webhook to {url} subscribed to {', '.join(events)}"
+        if impact_filter:
+            detail += f" (impact filter: {', '.join(impact_filter)})"
+        detail += " on your QuantGist account (Pro plan required)"
+        return _confirm_preview(detail)
+
+    async with QuantGistAPI() as api:
+        endpoint = await api.create_webhook(
+            url=url, events=events, impact_filter=impact_filter
+        )
+    return format_webhook_created(endpoint), endpoint
+
+
+async def _tool_delete_webhook(args: dict) -> tuple[str, dict[str, Any]]:
+    webhook_id = str(args.get("webhook_id", "")).strip()
+    if not webhook_id:
+        raise ValueError("webhook_id is required")
+
+    if not args.get("confirm"):
+        return _confirm_preview(
+            f"permanently delete webhook `{webhook_id}` and all its delivery "
+            "history — this cannot be undone"
+        )
+
+    async with QuantGistAPI() as api:
+        await api.delete_webhook(webhook_id)
+    text = f"**Webhook `{webhook_id}` deleted.**"
+    return text, {"deleted": True, "webhook_id": webhook_id}
+
+
+async def _tool_test_webhook(args: dict) -> tuple[str, dict[str, Any]]:
+    webhook_id = str(args.get("webhook_id", "")).strip()
+    if not webhook_id:
+        raise ValueError("webhook_id is required")
+
+    async with QuantGistAPI() as api:
+        result = await api.test_webhook(webhook_id)
+
+    success = result.get("success")
+    status_code = result.get("status_code")
+    text = (
+        f"**Webhook test delivery — {'succeeded' if success else 'FAILED'}**\n"
+        f"- Endpoint: `{webhook_id}`\n"
+        f"- Consumer responded: {status_code if status_code is not None else 'no response'}"
+    )
+    if not success and result.get("response_body"):
+        text += f"\n- Response: {str(result['response_body'])[:500]}"
+    return text, result
+
+
+async def _tool_create_api_key(args: dict) -> tuple[str, dict[str, Any]]:
+    name = str(args.get("name", "Agent key")).strip() or "Agent key"
+    environment = str(args.get("environment", "live"))
+    scopes = args.get("scopes") or ["*"]
+
+    if not args.get("confirm"):
+        return _confirm_preview(
+            f"create a new {environment} API key named '{name}' with scopes "
+            f"[{', '.join(scopes)}] on your QuantGist account"
+        )
+
+    async with QuantGistAPI() as api:
+        key = await api.create_api_key(name=name, environment=environment, scopes=scopes)
+    return format_api_key_created(key), key
+
+
+async def _tool_create_checkout_session(args: dict) -> tuple[str, dict[str, Any]]:
+    plan = str(args.get("plan", "")).strip().lower()
+    if plan not in {"starter", "pro", "team"}:
+        raise ValueError("plan must be one of: starter, pro, team")
+
+    if not args.get("confirm"):
+        return _confirm_preview(
+            f"create a Stripe Checkout session to upgrade this account to the "
+            f"'{plan}' plan. No payment happens in this tool — it returns a "
+            "checkout URL a human must open and complete"
+        )
+
+    try:
+        async with QuantGistAPI() as api:
+            result = await api.create_checkout_session(plan)
+    except QuantGistAPIError as exc:
+        if exc.status_code == 409:
+            return (
+                f"**Already on the '{plan}' plan** — no checkout needed.",
+                {"already_on_plan": True, "plan": plan},
+            )
+        raise
+    return format_checkout_session(result, plan), result
 
 
 # ---------------------------------------------------------------------------
