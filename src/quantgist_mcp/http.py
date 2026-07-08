@@ -39,6 +39,21 @@ _session_manager = StreamableHTTPSessionManager(
 )
 
 
+def _clean_key(value: str | None) -> str | None:
+    """Drop empty and unsubstituted-placeholder values.
+
+    Some plugin hosts forward the literal ``${user_config.api_key}`` template
+    when the user never supplied a key. Treat that (and blanks) as "no key"
+    so the caller gets the friendly 401 hint instead of "invalid API key".
+    """
+    if not value:
+        return None
+    value = value.strip()
+    if not value or value.startswith("${"):
+        return None
+    return value
+
+
 def _extract_api_key(scope: Scope) -> str | None:
     """Resolve the caller's QuantGist key, in priority order:
 
@@ -51,20 +66,26 @@ def _extract_api_key(scope: Scope) -> str | None:
 
     raw = headers.get(b"x-api-key")
     if raw:
-        return raw.decode()
+        key = _clean_key(raw.decode())
+        if key:
+            return key
 
     auth = headers.get(b"authorization")
     if auth:
         value = auth.decode()
         if value.lower().startswith("bearer "):
-            return value[7:].strip()
+            key = _clean_key(value[7:])
+            if key:
+                return key
 
     qs = scope.get("query_string") or b""
     if qs:
         params = parse_qs(qs.decode())
         for name in ("apiKey", "api_key", "key", "x-api-key"):
             if params.get(name):
-                return params[name][0]
+                key = _clean_key(params[name][0])
+                if key:
+                    return key
 
     return None
 

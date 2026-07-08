@@ -49,8 +49,13 @@ class QuantGistAPI:
         key = api_key or _request_api_key.get() or os.environ.get("QUANTGIST_API_KEY", "")
         if not key:
             raise ValueError(
-                "No QuantGist API key available. Set QUANTGIST_API_KEY, or (when using "
-                "the HTTP transport) send your key in the X-API-Key request header."
+                "No QuantGist API key is configured. Get a free key at "
+                "https://quantgist.com/signup (no card required), then supply it: "
+                "as the X-API-Key header, an Authorization: Bearer token, or an "
+                "?apiKey= query parameter on the connector URL — or the "
+                "QUANTGIST_API_KEY env var for the local stdio server. If the "
+                "quantgist-setup skill is installed, it can create the account "
+                "and key for you."
             )
         self._headers = {"X-API-Key": key, "Accept": "application/json"}
         self._client: httpx.AsyncClient | None = None

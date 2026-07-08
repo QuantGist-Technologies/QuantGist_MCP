@@ -659,7 +659,15 @@ async def call_tool(
         return [types.TextContent(type="text", text=text)], structured
     except QuantGistAPIError as exc:
         extra: dict[str, Any] = {"status_code": exc.status_code}
-        if exc.status_code == 403:
+        if exc.status_code == 401:
+            extra["hint"] = (
+                "The API key is missing, invalid, or revoked. Get a free key at "
+                "https://quantgist.com/signup, then update the connector's "
+                "X-API-Key header (or Authorization: Bearer token, or ?apiKey= "
+                "query parameter). The quantgist-setup skill can walk through "
+                "account creation."
+            )
+        elif exc.status_code == 403:
             detail_lower = str(exc.detail).lower()
             if "plan" in detail_lower:
                 extra["hint"] = (

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.1 - 2026-07-08
+
+- Friendlier no-key experience for connector hosts (Claude Cowork, ChatGPT, etc.):
+  - The HTTP transport now treats unsubstituted config placeholders (a literal
+    `${user_config.api_key}` forwarded by a plugin host when the user never set a key)
+    and blank values as "no key" instead of passing them to the API as an invalid key.
+  - 401 errors now include an actionable `hint` (free signup URL + the three ways to
+    supply a key: `X-API-Key` header, `Authorization: Bearer`, `?apiKey=` query param).
+  - The local "no key configured" error message now points at https://quantgist.com/signup
+    and the `quantgist-setup` skill instead of assuming a server operator.
+- No tool changes — still 22 tools.
+
 ## 0.5.0 - 2026-07-06
 
 - Added 7 **account tools** — the server can now manage an account end-to-end, not just
