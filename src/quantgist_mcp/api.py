@@ -191,6 +191,9 @@ class QuantGistAPI:
         ``/events`` feed so news headlines cannot be silently mixed into
         macro-calendar results.
         """
+        start = datetime.strptime(date, "%Y-%m-%d").date()
+        end = start + timedelta(days=1)
+
         events: list[dict] = []
         warnings: list[str] = []
         coverage: dict[str, Any] = {"status": "unknown"}
@@ -201,7 +204,8 @@ class QuantGistAPI:
 
         while page <= max_pages:
             params: dict[str, Any] = {
-                "date": date,
+                "date_from": start.isoformat(),
+                "date_to": end.isoformat(),
                 "impact": impact if impact and impact != "all" else None,
                 "page": page,
                 "per_page": per_page,

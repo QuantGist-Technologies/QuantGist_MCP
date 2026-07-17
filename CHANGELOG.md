@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.3 - 2026-07-17
+
+- Fixed `get_economic_calendar` day filtering against the production calendar API by sending
+  the backend-supported half-open `date_from`/`date_to` range instead of an ignored `date`
+  query parameter.
+
 ## 0.5.2 - 2026-07-17
 
 - Fixed `get_economic_calendar` to call `GET /v1/calendar?envelope=true` instead of the broad

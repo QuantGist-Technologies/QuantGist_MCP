@@ -40,7 +40,8 @@ async def test_get_economic_calendar_uses_calendar_endpoint_with_envelope() -> N
         (
             "/calendar",
             {
-                "date": "2026-07-15",
+                "date_from": "2026-07-15",
+                "date_to": "2026-07-16",
                 "impact": None,
                 "page": 1,
                 "per_page": 100,
