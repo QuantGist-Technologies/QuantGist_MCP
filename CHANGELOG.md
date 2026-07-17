@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.4 - 2026-07-17
+
+- Tightened `get_economic_calendar` to send explicit UTC datetime bounds for the requested
+  day so backend date-only `date_to` expansion cannot widen the result to two calendar days.
+
 ## 0.5.3 - 2026-07-17
 
 - Fixed `get_economic_calendar` day filtering against the production calendar API by sending

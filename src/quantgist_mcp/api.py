@@ -191,7 +191,13 @@ class QuantGistAPI:
         ``/events`` feed so news headlines cannot be silently mixed into
         macro-calendar results.
         """
-        start = datetime.strptime(date, "%Y-%m-%d").date()
+        start_date = datetime.strptime(date, "%Y-%m-%d").date()
+        start = datetime(
+            start_date.year,
+            start_date.month,
+            start_date.day,
+            tzinfo=timezone.utc,
+        )
         end = start + timedelta(days=1)
 
         events: list[dict] = []
