@@ -254,7 +254,15 @@ def format_markets_overview(data: dict) -> str:
     return "\n".join(lines).rstrip()
 
 
-def format_calendar(events: list[dict], date_str: str) -> str:
+def format_calendar(
+    events: list[dict],
+    date_str: str,
+    *,
+    warnings: list[str] | None = None,
+    coverage: dict | None = None,
+    truncated: bool = False,
+    total_count: int | None = None,
+) -> str:
     """Return events grouped by hour, formatted as a daily schedule.
 
     Args:
@@ -264,8 +272,26 @@ def format_calendar(events: list[dict], date_str: str) -> str:
     Returns:
         Multi-line formatted string with time-grouped sections.
     """
+    header_bits = []
+    if coverage and coverage.get("status"):
+        header_bits.append(f"coverage: {coverage['status']}")
+    if truncated:
+        header_bits.append("truncated")
+    if total_count is not None:
+        header_bits.append(f"total: {total_count}")
+    meta = f", {', '.join(header_bits)}" if header_bits else ""
+    metadata_suffix = f" ({', '.join(header_bits)})" if header_bits else ""
+
+    warning_lines = []
+    if warnings:
+        warning_lines = ["", "**Warnings**", *[f"- {warning}" for warning in warnings]]
+
     if not events:
-        return f"**Economic Calendar — {date_str}**\n\nNo events scheduled."
+        return (
+            f"**Economic Calendar — {date_str}**{metadata_suffix}\n\n"
+            "No events scheduled."
+            + ("\n" + "\n".join(warning_lines) if warning_lines else "")
+        )
 
     # Group by hour bucket
     buckets: dict[str, list[dict]] = {}
@@ -279,7 +305,10 @@ def format_calendar(events: list[dict], date_str: str) -> str:
             hour_key = "Unknown time"
         buckets.setdefault(hour_key, []).append(evt)
 
-    lines = [f"**Economic Calendar — {date_str}** ({len(events)} events)\n"]
+    lines = [f"**Economic Calendar — {date_str}** ({len(events)} events{meta})\n"]
+    if warning_lines:
+        lines.extend(warning_lines)
+        lines.append("")
     for hour_key in sorted(buckets):
         lines.append(f"### {hour_key}")
         for evt in buckets[hour_key]:

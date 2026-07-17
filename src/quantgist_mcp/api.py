@@ -177,6 +177,83 @@ class QuantGistAPI:
             return data
         return data.get("data", data.get("events", []))
 
+    async def get_economic_calendar(
+        self,
+        date: str,
+        impact: str | None = None,
+        *,
+        per_page: int = 100,
+        max_pages: int = 10,
+    ) -> dict[str, Any]:
+        """Return the backend calendar envelope for one UTC date.
+
+        Calendar tools must use ``/calendar`` rather than the broad
+        ``/events`` feed so news headlines cannot be silently mixed into
+        macro-calendar results.
+        """
+        events: list[dict] = []
+        warnings: list[str] = []
+        coverage: dict[str, Any] = {"status": "unknown"}
+        total_count: int | None = None
+        schema_version: str | None = None
+        truncated = False
+        page = 1
+
+        while page <= max_pages:
+            params: dict[str, Any] = {
+                "date": date,
+                "impact": impact if impact and impact != "all" else None,
+                "page": page,
+                "per_page": per_page,
+                "envelope": "true",
+            }
+            data = await self._get("/calendar", params)
+            if not isinstance(data, dict) or "items" not in data:
+                return {
+                    "date": date,
+                    "events": [],
+                    "count": 0,
+                    "returned_count": 0,
+                    "total_count": data.get("total") if isinstance(data, dict) else None,
+                    "truncated": True,
+                    "coverage": {"status": "unknown"},
+                    "warnings": [
+                        "Backend did not return the required calendar envelope; "
+                        "not falling back to /events because that can mix news into calendar output."
+                    ],
+                    "schema_version": None,
+                }
+
+            items = data.get("items") or []
+            events.extend(items)
+            total_count = data.get("total_count", total_count)
+            coverage = data.get("coverage") or coverage
+            schema_version = data.get("schema_version", schema_version)
+            warnings.extend(str(w) for w in data.get("warnings") or [])
+
+            if not data.get("has_more"):
+                break
+            page += 1
+        else:
+            truncated = True
+
+        if truncated:
+            warnings.append(
+                f"Calendar result truncated by MCP safety cap after {max_pages} page(s)."
+            )
+
+        return {
+            "date": date,
+            "events": events,
+            "count": len(events),
+            "returned_count": len(events),
+            "total_count": total_count,
+            "truncated": truncated,
+            "coverage": coverage,
+            "warnings": warnings,
+            "schema_version": schema_version,
+        }
+
     async def get_event(self, event_id: str) -> dict:
         """Return full detail for a single event by its ID.
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.2 - 2026-07-17
+
+- Fixed `get_economic_calendar` to call `GET /v1/calendar?envelope=true` instead of the broad
+  `/events` feed, preventing general news headlines from being mixed into calendar results.
+- Preserves backend calendar envelope metadata in structured output: `coverage`, `warnings`,
+  `returned_count`, `total_count`, `truncated`, and `schema_version`.
+- Pages through calendar results up to a documented MCP safety cap and surfaces a warning when
+  results are partial or the backend does not support the required envelope.
+- Added focused tests for calendar endpoint parity, pagination, truncation, and tool output.
+
 ## 0.5.1 - 2026-07-08
 
 - Friendlier no-key experience for connector hosts (Claude Cowork, ChatGPT, etc.):
