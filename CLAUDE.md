@@ -33,7 +33,7 @@ Macro events:
 |------|---------|
 | `get_upcoming_events` | `GET /events` (now → now+N hours) |
 | `get_events_range` | `GET /events` (explicit range + country/impact/symbol filters) |
-| `get_economic_calendar` | `GET /events` (single day, grouped by release time) |
+| `get_economic_calendar` | `GET /calendar` (single UTC day, macro calendar envelope with coverage/warnings) |
 | `get_event_detail` | `GET /events/{id}` |
 
 Earnings:

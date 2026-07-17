@@ -566,8 +566,14 @@ _OUTPUT_SCHEMAS: dict[str, dict] = {
             "date": {"type": "string"},
             "events": {"type": "array", "items": _ITEM},
             "count": {"type": "integer"},
+            "returned_count": {"type": "integer"},
+            "total_count": {"type": ["integer", "null"]},
+            "truncated": {"type": "boolean"},
+            "coverage": _OPEN_OBJECT,
+            "warnings": {"type": "array", "items": {"type": "string"}},
+            "schema_version": {"type": ["string", "null"]},
         },
-        "required": ["date", "events", "count"],
+        "required": ["date", "events", "count", "truncated", "warnings"],
     },
     "get_event_detail": _OPEN_OBJECT,
     "get_earnings_upcoming": _list_out("earnings"),
@@ -788,19 +794,31 @@ async def _tool_get_economic_calendar(args: dict) -> tuple[str, dict[str, Any]]:
     except ValueError:
         raise ValueError(f"date must be in YYYY-MM-DD format, got: {date_str!r}")
 
-    from_time = f"{date_str}T00:00:00Z"
-    to_time = f"{date_str}T23:59:59Z"
-
     async with QuantGistAPI() as api:
-        events = await api.get_events(
-            from_time=from_time,
-            to_time=to_time,
-            impact=impact,
-        )
+        calendar = await api.get_economic_calendar(date=date_str, impact=impact)
+
+    events = calendar.get("events", [])
 
     return (
-        format_calendar(events, date_str),
-        {"date": date_str, "events": events, "count": len(events)},
+        format_calendar(
+            events,
+            date_str,
+            warnings=calendar.get("warnings") or [],
+            coverage=calendar.get("coverage") or {},
+            truncated=bool(calendar.get("truncated")),
+            total_count=calendar.get("total_count"),
+        ),
+        {
+            "date": date_str,
+            "events": events,
+            "count": len(events),
+            "returned_count": calendar.get("returned_count", len(events)),
+            "total_count": calendar.get("total_count"),
+            "truncated": bool(calendar.get("truncated")),
+            "coverage": calendar.get("coverage") or {},
+            "warnings": calendar.get("warnings") or [],
+            "schema_version": calendar.get("schema_version"),
+        },
     )
 
 

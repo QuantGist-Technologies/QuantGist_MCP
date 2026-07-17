@@ -16,7 +16,7 @@ The server registers 22 tools that any MCP-compatible client (Claude Desktop, Cl
 |------|-------------|
 | `get_upcoming_events` | Events scheduled in the next N hours, filtered by impact |
 | `get_events_range` | Events in a date range with optional country/symbol/impact filters |
-| `get_economic_calendar` | Full day calendar grouped by time, formatted as a schedule |
+| `get_economic_calendar` | Full day macro calendar from `/calendar`, grouped by time, with coverage/warnings metadata |
 | `get_event_detail` | Full details for one event by ID (actual, forecast, previous, symbols) |
 
 **Earnings**
@@ -231,7 +231,22 @@ Returns events in a date range.
 
 ### `get_economic_calendar`
 
-Returns the day's calendar grouped by release time.
+Returns the day's macro calendar grouped by release time. This tool calls
+`GET /v1/calendar?envelope=true`, not the broad `/events` feed, so general
+financial-news headlines are not mixed into scheduled macro releases.
+
+The structured output preserves the backend envelope:
+
+- `events` / `count` / `returned_count`
+- `total_count`
+- `coverage`
+- `warnings`
+- `truncated`
+- `schema_version`
+
+If the backend response is partial, stale, truncated by the MCP safety cap, or
+missing the required calendar envelope, the tool surfaces that in `warnings` and
+does not fall back to `/events`.
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|

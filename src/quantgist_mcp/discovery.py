@@ -74,9 +74,10 @@ ENDPOINT_CATALOG: list[dict[str, Any]] = [
     {
         "use_case": "Economic calendar for a specific day",
         "keywords": ["calendar", "today", "day", "schedule", "agenda"],
-        "rest": "GET /v1/calendar",
+        "rest": "GET /v1/calendar?envelope=true",
         "mcp_tool": "get_economic_calendar",
         "min_plan": "free",
+        "notes": "Uses the calendar envelope and surfaces coverage, warnings, and truncation status.",
     },
     {
         "use_case": "Broad macro/market event feed over a date range",
