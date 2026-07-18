@@ -7,7 +7,7 @@ name = "quantgist-mcp"
 version = "0.5.4"
 description = "MCP server — exposes QuantGist macro event tools to Claude and AI agents"
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
 authors = [{ name = "QuantGist", email = "dev@quantgist.com" }]
 requires-python = ">=3.10"
 keywords = ["mcp", "model-context-protocol", "quantgist", "trading", "economic-calendar", "earnings", "claude"]
